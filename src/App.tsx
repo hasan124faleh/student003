@@ -67,6 +67,14 @@ export interface Student {
   graduationRound?: string;  // الدور (الدور الأول، الثاني، الثالث، الخاص)
   graduationGrade?: string;  // الصف (السادس العلمي، السادس الأدبي)
   notes?: string;
+  studyGrade?: string;       // الصف الدراسي
+  section?: string;          // الشعبة
+  birthDate?: string;        // تاريخ الميلاد
+  birthPlace?: string;       // مسقط الرأس
+  motherName?: string;       // اسم الأم
+  phone?: string;            // رقم الهاتف
+  address?: string;          // عنوان السكن
+  nearestLandmark?: string;  // أقرب نقطة دالة
   isDeleted?: boolean;
   createdAt: number;
   printIndex?: number;
@@ -199,11 +207,13 @@ const getSingleLineFontSize = (
     return result;
 };
 
-const toEnglishDigitsOnly = (value: string): string =>
+const toEnglishDigits = (value: string): string =>
     value
         .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
-        .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
-        .replace(/[^0-9]/g, '');
+        .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0));
+
+const toEnglishDigitsOnly = (value: string): string =>
+    toEnglishDigits(value).replace(/[^0-9]/g, '');
 
 const handleNumericOnlyInput = (e: React.FormEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
@@ -352,6 +362,14 @@ const exportToExcel = async (
     { key: 'graduationYear', label: 'العام الدراسي للتخرج', width: 18, align: 'center' as const, headerBg: 'FF4338CA', group: 'grad' },
     { key: 'graduationRound', label: 'دور التخرج', width: 13, align: 'center' as const, headerBg: 'FF4338CA', group: 'grad' },
     { key: 'graduationGrade', label: 'صف / فرع التخرج', width: 20, align: 'center' as const, headerBg: 'FF4338CA', group: 'grad', groupEnd: true },
+    { key: 'studyGrade', label: 'الصف الدراسي', width: 16, align: 'center' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'section', label: 'الشعبة', width: 9, align: 'center' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'birthDate', label: 'تاريخ الميلاد', width: 14, align: 'center' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'birthPlace', label: 'مسقط الرأس', width: 18, align: 'center' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'motherName', label: 'اسم الأم', width: 22, align: 'right' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'phone', label: 'رقم الهاتف', width: 15, align: 'center' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'address', label: 'عنوان السكن', width: 20, align: 'right' as const, headerBg: 'FF0F766E', group: 'personal' },
+    { key: 'nearestLandmark', label: 'أقرب نقطة دالة', width: 26, align: 'right' as const, headerBg: 'FF0F766E', group: 'personal', groupEnd: true },
     { key: 'notes', label: 'ملاحظات', width: 26, align: 'right' as const, headerBg: 'FF334155', group: 'meta' },
     { key: 'createdAt', label: 'تاريخ التسجيل', width: 15, align: 'center' as const, headerBg: 'FF334155', group: 'meta' },
   ];
@@ -437,6 +455,14 @@ const exportToExcel = async (
       graduationYear: s.graduationYear || '',
       graduationRound: s.graduationRound || '',
       graduationGrade: s.graduationGrade || '',
+      studyGrade: s.studyGrade || '',
+      section: s.section || '',
+      birthDate: s.birthDate || '',
+      birthPlace: s.birthPlace || '',
+      motherName: s.motherName || '',
+      phone: s.phone || '',
+      address: s.address || '',
+      nearestLandmark: s.nearestLandmark || '',
       notes: s.notes || '',
       createdAt: new Date(s.createdAt).toLocaleDateString('ar-EG'),
     };
@@ -464,6 +490,8 @@ const exportToExcel = async (
         bgArgb = isEven ? 'FFFFFBEB' : 'FFFEF3C7';
       } else if (col.group === 'grad') {
         bgArgb = isEven ? 'FFF5F3FF' : 'FFEDE9FE';
+      } else if (col.group === 'personal') {
+        bgArgb = isEven ? 'FFF0FDFA' : 'FFCCFBF1';
       } else if (col.group === 'meta') {
         bgArgb = isEven ? 'FFFFFFFF' : 'FFF8FAFC';
       }
@@ -718,17 +746,121 @@ const exportToPDF = async (students: Student[], title = "سجل القيد ال�
 };
 
 
-const readExcel = async (file: File): Promise<any[]> => {
+const EXCEL_KNOWN_HEADERS = new Set([
+  'الاسم الكامل', 'الاسم الرباعي', 'الاسم', 'الاسم الاول', 'firstname',
+  'اللقب', 'العائله', 'lastname',
+  'رقم القيد', 'القيد', 'regnumber',
+  'رقم الصفحه', 'الصفحه', 'pagenumber',
+  'الصف الدراسي', 'الشعبه', 'الحاله', 'الحاله الدراسيه', 'status',
+  'تاريخ الميلاد', 'مسقط الراس', 'اسم الام', 'رقم الهاتف', 'عنوان السكن', 'اقرب نقطه داله',
+  'تاريخ التسجيل', 'ملاحظات', 'الملاحظات'
+]);
+
+const formatExcelDateValue = (val: unknown): string => {
+  if (val === undefined || val === null || val === '') return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    const y = val.getFullYear();
+    const m = String(val.getMonth() + 1).padStart(2, '0');
+    const d = String(val.getDate()).padStart(2, '0');
+    return `${y}/${m}/${d}`;
+  }
+  if (typeof val === 'number' && val > 15000 && val < 90000) {
+    const utcMs = Date.UTC(1899, 11, 30) + Math.round(val) * 86400000;
+    const dt = new Date(utcMs);
+    if (!isNaN(dt.getTime())) {
+      const y = dt.getUTCFullYear();
+      const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+      const d = String(dt.getUTCDate()).padStart(2, '0');
+      return `${y}/${m}/${d}`;
+    }
+  }
+  return toEnglishDigits(String(val)).trim();
+};
+
+const parseExcelDateTimestamp = (val: unknown): number | null => {
+  if (val === undefined || val === null || val === '') return null;
+  if (val instanceof Date && !isNaN(val.getTime())) return val.getTime();
+  if (typeof val === 'number' && val > 15000 && val < 90000) {
+    return Date.UTC(1899, 11, 30) + Math.round(val) * 86400000;
+  }
+  const str = toEnglishDigits(String(val)).trim();
+  if (!str) return null;
+  const ymd = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+  if (ymd) {
+    const dt = new Date(Number(ymd[1]), Number(ymd[2]) - 1, Number(ymd[3]), 12, 0, 0);
+    if (!isNaN(dt.getTime())) return dt.getTime();
+  }
+  const dmy = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (dmy) {
+    const dt = new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]), 12, 0, 0);
+    if (!isNaN(dt.getTime())) return dt.getTime();
+  }
+  const parsed = Date.parse(str);
+  return isNaN(parsed) ? null : parsed;
+};
+
+const normalizeExcelPhone = (val: unknown): string => {
+  if (val === undefined || val === null || val === '') return '';
+  let str = toEnglishDigits(String(val)).trim();
+  if (/^7\d{9}$/.test(str)) {
+    str = '0' + str;
+  }
+  return str;
+};
+
+const readExcel = async (file: File): Promise<Record<string, any>[]> => {
   const XLSX = await import('xlsx');
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target?.result as ArrayBuffer);
-        const workbook = XLSX.read(data, { type: 'array' });
+        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
         const firstSheetName = workbook.SheetNames[0];
-        const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[firstSheetName]);
-        resolve(jsonData);
+        const sheet = workbook.Sheets[firstSheetName];
+        const matrix = XLSX.utils.sheet_to_json<any[]>(sheet, { header: 1, defval: '' });
+
+        let headerRowIdx = 0;
+        let bestScore = -1;
+        const scanLimit = Math.min(matrix.length, 15);
+        for (let r = 0; r < scanLimit; r++) {
+          const row = matrix[r];
+          if (!Array.isArray(row)) continue;
+          let score = 0;
+          for (let c = 0; c < row.length; c++) {
+            const normCell = normalizeArabicSearch(String(row[c] ?? ''));
+            if (normCell && EXCEL_KNOWN_HEADERS.has(normCell)) {
+              score++;
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            headerRowIdx = r;
+          }
+        }
+
+        const headerRow = matrix[headerRowIdx] || [];
+        const headers: string[] = headerRow.map((h, idx) => {
+          const clean = String(h ?? '').replace(/\s+/g, ' ').trim();
+          return clean || `__EMPTY_${idx}`;
+        });
+
+        const rows: Record<string, any>[] = [];
+        for (let r = headerRowIdx + 1; r < matrix.length; r++) {
+          const rawRow = matrix[r];
+          if (!Array.isArray(rawRow)) continue;
+          const obj: Record<string, any> = {};
+          let hasData = false;
+          for (let c = 0; c < headers.length; c++) {
+            const val = rawRow[c];
+            if (val !== undefined && val !== null && String(val).trim() !== '') {
+              hasData = true;
+            }
+            obj[headers[c]] = val ?? '';
+          }
+          if (hasData) rows.push(obj);
+        }
+        resolve(rows);
       } catch (err) { reject(err); }
     };
     reader.onerror = (error) => reject(error);
@@ -1877,6 +2009,108 @@ interface ModernAppLayoutProps {
   onOpenQuickStatus: (student: Student) => void;
 }
 
+const useLongPressSelect = (
+  selectedStudents: string[],
+  setSelectedStudents: React.Dispatch<React.SetStateAction<string[]>>
+) => {
+  const timerRef = useRef<number | null>(null);
+  const cleanupTimerRef = useRef<number | null>(null);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
+
+  const clearTimer = useCallback(() => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    startPosRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearTimer();
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+      }
+    };
+  }, [clearTimer]);
+
+  const toggleStudentSelection = useCallback((id: string) => {
+    setSelectedStudents(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  }, [setSelectedStudents]);
+
+  const getNameLongPressProps = useCallback((id: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      clearTimer();
+      if (cleanupTimerRef.current !== null) {
+        window.clearTimeout(cleanupTimerRef.current);
+        cleanupTimerRef.current = null;
+      }
+      longPressTriggeredRef.current = false;
+      startPosRef.current = { x: e.clientX, y: e.clientY };
+      timerRef.current = window.setTimeout(() => {
+        longPressTriggeredRef.current = true;
+        timerRef.current = null;
+        try {
+          navigator.vibrate?.(25);
+        } catch {}
+        toggleStudentSelection(id);
+      }, 450);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (timerRef.current === null || !startPosRef.current) return;
+      const dx = e.clientX - startPosRef.current.x;
+      const dy = e.clientY - startPosRef.current.y;
+      if (Math.hypot(dx, dy) > 8) {
+        clearTimer();
+      }
+    },
+    onPointerUp: () => {
+      clearTimer();
+      if (longPressTriggeredRef.current) {
+        cleanupTimerRef.current = window.setTimeout(() => {
+          longPressTriggeredRef.current = false;
+          cleanupTimerRef.current = null;
+        }, 200);
+      }
+    },
+    onPointerCancel: () => {
+      clearTimer();
+      longPressTriggeredRef.current = false;
+    },
+    onPointerLeave: () => {
+      clearTimer();
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+    },
+    onClick: (e: React.MouseEvent) => {
+      if (longPressTriggeredRef.current) {
+        e.stopPropagation();
+        e.preventDefault();
+        longPressTriggeredRef.current = false;
+      }
+    },
+  }), [clearTimer, toggleStudentSelection]);
+
+  const shouldIgnoreRowClick = useCallback(() => {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return true;
+    }
+    return false;
+  }, []);
+
+  return {
+    isSelectionMode: selectedStudents.length > 0,
+    getNameLongPressProps,
+    shouldIgnoreRowClick,
+  };
+};
+
 const ModernAppLayout = ({
   students,
   filtered,
@@ -1951,6 +2185,11 @@ const ModernAppLayout = ({
 
   const [copiedStudentId, setCopiedStudentId] = useState<string | null>(null);
   const [expandedStudentIds, setExpandedStudentIds] = useState<string[]>([]);
+  const {
+    isSelectionMode,
+    getNameLongPressProps,
+    shouldIgnoreRowClick,
+  } = useLongPressSelect(selectedStudents, setSelectedStudents);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== 'undefined' ? window.innerWidth : 390
   );
@@ -2433,17 +2672,19 @@ const ModernAppLayout = ({
         <div className="glass-panel modern-card-shadow rounded-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden">
           <div className="p-3 bg-slate-50/70 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
             <div className="flex items-center gap-2">
-              <label className="md:hidden inline-flex items-center gap-1.5 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  onChange={(e) => {
-                    if (e.target.checked) setSelectedStudents(displayed.map(s => s.id));
-                    else setSelectedStudents([]);
-                  }}
-                  checked={displayed.length > 0 && displayed.every(s => selectedStudents.includes(s.id))}
-                  className="rounded border-slate-300 cursor-pointer w-4 h-4"
-                />
-              </label>
+              {isSelectionMode && (
+                <label className="md:hidden inline-flex items-center gap-1.5 cursor-pointer select-none animate-fade-in">
+                  <input
+                    type="checkbox"
+                    onChange={(e) => {
+                      if (e.target.checked) setSelectedStudents(displayed.map(s => s.id));
+                      else setSelectedStudents([]);
+                    }}
+                    checked={displayed.length > 0 && displayed.every(s => selectedStudents.includes(s.id))}
+                    className="rounded border-slate-300 cursor-pointer w-4 h-4 accent-blue-600"
+                  />
+                </label>
+              )}
               <span>سجل الطلاب ({filtered.length})</span>
               {selectedStudents.length > 0 && (
                 <span className="bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 px-2 py-0.5 rounded-full text-[10px]">
@@ -2485,14 +2726,14 @@ const ModernAppLayout = ({
                   )}
                   <div 
                     id={`modern-mobile-student-${s.id}`}
-                    onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                    onClick={() => { if (shouldIgnoreRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                     className={`bg-white dark:bg-slate-900 rounded-2xl px-3.5 py-3 border transition-all cursor-pointer active:scale-[0.99] shadow-2xs ${
                       isSelected 
                         ? 'border-blue-500 ring-1 ring-blue-500/25 bg-blue-50/20 dark:bg-blue-950/20' 
                         : 'border-slate-200/90 dark:border-slate-800'
                     }`}
                   >
-                    {/* Line 1: 100% Full-Width Single-Line Student Name + Inline Blue Surname */}
+                    {/* Line 1: 100% Full-Width Single-Line Student Name + Inline Blue Surname (Long-press to show selection checkboxes) */}
                     <div className="w-full min-w-0 mb-2 overflow-hidden">
                       {(() => {
                         const surname = restoreYehDots(s.lastName);
@@ -2501,8 +2742,9 @@ const ModernAppLayout = ({
                         const fittedFontSize = getSingleLineFontSize(displayFull, availWidth, 14, 7.5, 700);
                         return (
                           <div
-                            className="font-bold text-slate-900 dark:text-slate-100 leading-relaxed py-0.5 whitespace-nowrap overflow-hidden"
-                            style={{ fontSize: `${fittedFontSize}px` }}
+                            {...getNameLongPressProps(s.id)}
+                            className="font-bold text-slate-900 dark:text-slate-100 leading-relaxed py-0.5 whitespace-nowrap overflow-hidden select-none"
+                            style={{ fontSize: `${fittedFontSize}px`, WebkitTouchCallout: 'none' }}
                             title={`${cleanName(s.firstName)}${surname ? ` (${surname})` : ''}`}
                           >
                             <span className="font-mono tabular-nums text-[0.82em] font-bold text-slate-400 ml-1">
@@ -2519,20 +2761,22 @@ const ModernAppLayout = ({
                       })()}
                     </div>
 
-                    {/* Line 2: Checkbox + Status + Reg + Page on right; Copy + Expand Arrow on left */}
+                    {/* Line 2: Checkbox (only in selection mode) + Status + Reg + Page on right; Copy + Expand Arrow on left */}
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                        <div className="shrink-0 flex items-center ml-0.5" onClick={e => e.stopPropagation()}>
-                          <input 
-                            type="checkbox" 
-                            checked={isSelected}
-                            onChange={(e) => {
-                              if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
-                              else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                            }}
-                            className="rounded border-slate-300 cursor-pointer w-4 h-4 accent-blue-600"
-                          />
-                        </div>
+                        {isSelectionMode && (
+                          <div className="shrink-0 flex items-center ml-0.5 animate-fade-in" onClick={e => e.stopPropagation()}>
+                            <input 
+                              type="checkbox" 
+                              checked={isSelected}
+                              onChange={(e) => {
+                                if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
+                                else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                              }}
+                              className="rounded border-slate-300 cursor-pointer w-4 h-4 accent-blue-600"
+                            />
+                          </div>
+                        )}
 
                         <button
                           type="button"
@@ -2692,17 +2936,19 @@ const ModernAppLayout = ({
             <table className="w-full text-right border-collapse min-w-[780px]">
               <thead className="bg-slate-100/70 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 text-[11px] font-bold border-b border-slate-200 dark:border-slate-700">
                 <tr>
-                  <th className="p-2.5 w-10 text-center whitespace-nowrap">
-                    <input 
-                      type="checkbox" 
-                      onChange={(e) => {
-                        if (e.target.checked) setSelectedStudents(displayed.map(s => s.id));
-                        else setSelectedStudents([]);
-                      }}
-                      checked={displayed.length > 0 && displayed.every(s => selectedStudents.includes(s.id))}
-                      className="rounded border-slate-300 cursor-pointer"
-                    />
-                  </th>
+                  {isSelectionMode && (
+                    <th className="p-2.5 w-10 text-center whitespace-nowrap">
+                      <input 
+                        type="checkbox" 
+                        onChange={(e) => {
+                          if (e.target.checked) setSelectedStudents(displayed.map(s => s.id));
+                          else setSelectedStudents([]);
+                        }}
+                        checked={displayed.length > 0 && displayed.every(s => selectedStudents.includes(s.id))}
+                        className="rounded border-slate-300 cursor-pointer accent-blue-600"
+                      />
+                    </th>
+                  )}
                   <th className="p-2.5 w-12 text-center whitespace-nowrap">#</th>
                   <th className="p-2.5 min-w-[260px] whitespace-nowrap">اسم الطالب الكامل</th>
                   {/* SWAPPED: الصفحة then القيد */}
@@ -2726,7 +2972,7 @@ const ModernAppLayout = ({
                           id={`modern-section-${firstLetter}`}
                           className="bg-slate-100/95 dark:bg-slate-800/95 text-blue-600 dark:text-blue-400 font-black text-xs border-y border-slate-200 dark:border-slate-700"
                         >
-                          <td colSpan={7} className="px-3 py-1.5">
+                          <td colSpan={isSelectionMode ? 7 : 6} className="px-3 py-1.5">
                             <div className="flex items-center gap-2">
                               <span className="w-5 h-5 rounded-md bg-blue-600 text-white flex items-center justify-center text-[11px]">
                                 {firstLetter}
@@ -2739,22 +2985,24 @@ const ModernAppLayout = ({
                       )}
                       <tr 
                         id={`modern-desktop-student-${s.id}`}
-                        onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                        onClick={() => { if (shouldIgnoreRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                         className={`hover:bg-blue-50/50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group ${
                           isSelected ? 'bg-blue-50/30 dark:bg-blue-950/20' : ''
                         }`}
                       >
-                        <td className="p-2.5 text-center" onClick={e => e.stopPropagation()}>
-                          <input 
-                            type="checkbox" 
-                            checked={isSelected}
-                            onChange={(e) => {
-                              if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
-                              else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                            }}
-                            className="rounded border-slate-300 cursor-pointer"
-                          />
-                        </td>
+                        {isSelectionMode && (
+                          <td className="p-2.5 text-center" onClick={e => e.stopPropagation()}>
+                            <input 
+                              type="checkbox" 
+                              checked={isSelected}
+                              onChange={(e) => {
+                                if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
+                                else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                              }}
+                              className="rounded border-slate-300 cursor-pointer accent-blue-600"
+                            />
+                          </td>
+                        )}
                         <td className="p-2.5 text-center font-mono text-slate-400 font-bold">
                           {idx + 1}
                         </td>
@@ -2765,8 +3013,9 @@ const ModernAppLayout = ({
                             </div>
                             <div className="flex items-center gap-1.5 flex-nowrap min-w-0">
                               <span
-                                className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors whitespace-nowrap leading-relaxed py-0.5"
-                                style={{ fontSize: `${getSingleLineFontSize(`${cleanName(s.firstName)}${s.lastName ? ` (${restoreYehDots(s.lastName)})` : ''}`, 320, 14, 10, 700)}px` }}
+                                {...getNameLongPressProps(s.id)}
+                                className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors whitespace-nowrap leading-relaxed py-0.5 select-none"
+                                style={{ fontSize: `${getSingleLineFontSize(`${cleanName(s.firstName)}${s.lastName ? ` (${restoreYehDots(s.lastName)})` : ''}`, 320, 14, 10, 700)}px`, WebkitTouchCallout: 'none' }}
                               >
                                 {cleanName(s.firstName)}
                                 {s.lastName && (
@@ -2911,25 +3160,27 @@ const ModernAppLayout = ({
                 <div 
                   id={`modern-grid-student-${s.id}`}
                   key={s.id}
-                  onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                  onClick={() => { if (shouldIgnoreRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                   className={`glass-panel modern-card-hover rounded-2xl p-4 border transition-all cursor-pointer relative group ${
                     isSelected 
                       ? 'border-blue-400 ring-2 ring-blue-400/20 bg-blue-50/20' 
                       : 'border-slate-200/90 dark:border-slate-800'
                   }`}
                 >
-                  {/* Top Row: Avatar + Checkbox + Quick Status Shortcut */}
+                  {/* Top Row: Avatar + Checkbox (in selection mode) + Quick Status Shortcut */}
                   <div className="flex items-center justify-between gap-2 mb-2.5">
                     <div className="flex items-center gap-2 shrink-0" onClick={e => e.stopPropagation()}>
-                      <input 
-                        type="checkbox" 
-                        checked={isSelected}
-                        onChange={(e) => {
-                          if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
-                          else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                        }}
-                        className="rounded border-slate-300 cursor-pointer w-4 h-4"
-                      />
+                      {isSelectionMode && (
+                        <input 
+                          type="checkbox" 
+                          checked={isSelected}
+                          onChange={(e) => {
+                            if (e.target.checked) setSelectedStudents([...selectedStudents, s.id]);
+                            else setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                          }}
+                          className="rounded border-slate-300 cursor-pointer w-4 h-4 accent-blue-600 animate-fade-in"
+                        />
+                      )}
                       <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-sm">
                         {firstLetter}
                       </div>
@@ -2960,11 +3211,12 @@ const ModernAppLayout = ({
                     </button>
                   </div>
 
-                  {/* Full-Width Single-Line Student Name + Inline Blue Surname */}
+                  {/* Full-Width Single-Line Student Name + Inline Blue Surname (Long-press to show checkboxes) */}
                   <div className="mb-2.5 w-full min-w-0">
                     <h3
-                      className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 leading-relaxed py-0.5 transition-colors whitespace-nowrap overflow-hidden"
-                      style={{ fontSize: `${getSingleLineFontSize(`${cleanName(s.firstName)}${s.lastName ? ` (${restoreYehDots(s.lastName)})` : ''}`, 280, 14, 8, 700)}px` }}
+                      {...getNameLongPressProps(s.id)}
+                      className="font-bold text-slate-800 dark:text-slate-100 group-hover:text-blue-600 leading-relaxed py-0.5 transition-colors whitespace-nowrap overflow-hidden select-none"
+                      style={{ fontSize: `${getSingleLineFontSize(`${cleanName(s.firstName)}${s.lastName ? ` (${restoreYehDots(s.lastName)})` : ''}`, 280, 14, 8, 700)}px`, WebkitTouchCallout: 'none' }}
                       title={`${cleanName(s.firstName)}${s.lastName ? ` (${restoreYehDots(s.lastName)})` : ''}`}
                     >
                       <span>{cleanName(s.firstName)}</span>
@@ -3358,6 +3610,11 @@ export default function App() {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [isListening, setIsListening] = useState(false);
   const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
+  const {
+    isSelectionMode: isClassicSelectionMode,
+    getNameLongPressProps: getClassicNameLongPressProps,
+    shouldIgnoreRowClick: shouldIgnoreClassicRowClick,
+  } = useLongPressSelect(selectedStudents, setSelectedStudents);
   const [showPrintTemplateModal, setShowPrintTemplateModal] = useState(false);
   const [printTemplateFields, setPrintTemplateFields] = useState<string[]>(() => {
     try {
@@ -3807,6 +4064,14 @@ export default function App() {
           graduationYear: student.graduationYear || '',
           graduationRound: student.graduationRound || 'الدور الأول',
           graduationGrade: student.graduationGrade || 'السادس العلمي',
+          studyGrade: student.studyGrade || '',
+          section: student.section || '',
+          birthDate: student.birthDate || '',
+          birthPlace: student.birthPlace || '',
+          motherName: student.motherName || '',
+          phone: student.phone || '',
+          address: student.address || '',
+          nearestLandmark: student.nearestLandmark || '',
           notes: student.notes || '',
           createdAt: formatDateForInput(student.createdAt)
         });
@@ -3832,71 +4097,156 @@ export default function App() {
   }, [view, selectedId, students, allGraduationYears]);
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const fileInput = e.target;
+    const file = fileInput.files?.[0];
     if (!file) return;
     setImporting(true);
     setImportProgress(0);
     let importedCount = 0;
     let skippedCount = 0;
+    let duplicateCount = 0;
+
+    const getField = (row: Record<string, any>, aliases: string[]): unknown => {
+      for (const key of aliases) {
+        const val = row[key];
+        if (val !== undefined && val !== null && String(val).trim() !== '') {
+          return val;
+        }
+      }
+      const normEntries = Object.entries(row);
+      for (const alias of aliases) {
+        const normAlias = normalizeArabicSearch(alias);
+        for (const [k, v] of normEntries) {
+          if (normalizeArabicSearch(k) === normAlias && v !== undefined && v !== null && String(v).trim() !== '') {
+            return v;
+          }
+        }
+      }
+      return '';
+    };
+
+    const mapImportStatus = (rawStatus: unknown): Student['status'] => {
+      const norm = normalizeArabicSearch(String(rawStatus ?? ''));
+      if (norm === 'منقول' || norm === 'transferred') return 'transferred';
+      if (norm === 'متخرج' || norm === 'خريج' || norm === 'graduated') return 'graduated';
+      if (norm === 'تارك' || norm === 'left') return 'left';
+      return 'active';
+    };
+
     try {
       const rows = await readExcel(file);
       const totalRows = rows.length;
+      const existingKeys = new Set(
+        students
+          .filter(s => !s.isDeleted)
+          .map(s => `${normalizeArabicSearch(s.firstName)}|${normalizeArabicSearch(s.lastName || '')}|${toEnglishDigitsOnly(String(s.regNumber || ''))}|${toEnglishDigitsOnly(String(s.pageNumber || ''))}`)
+      );
+
       let batch = writeBatch(db);
       let batchCount = 0;
-      
+
       for (let i = 0; i < totalRows; i++) {
          const row = rows[i];
-         const fName = row['الاسم الرباعي'] || row['الاسم الكامل'] || row['firstName'] || row['الاسم الأول'];
-         const reg = row['رقم القيد'] || row['regNumber'];
-         const page = row['رقم الصفحة'] || row['pageNumber'];
-         
-         if (!fName || !reg || !page) {
+         const fNameRaw = getField(row, ['الاسم الكامل', 'الاسم الرباعي', 'الاسم', 'firstName', 'الاسم الأول']);
+         const regRaw = getField(row, ['رقم القيد', 'القيد', 'regNumber']);
+         const pageRaw = getField(row, ['رقم الصفحة', 'الصفحة', 'pageNumber']);
+
+         const fName = String(fNameRaw ?? '').trim();
+         const regNum = toEnglishDigitsOnly(String(regRaw ?? '').trim());
+         const pageNum = toEnglishDigitsOnly(String(pageRaw ?? '').trim());
+
+         if (!fName || regNum === '' || pageNum === '') {
             skippedCount++;
             continue;
          }
-         
-         const regNum = String(reg).trim();
-         const pageNum = String(page).trim();
-         
-         if (regNum === '' || pageNum === '') {
-            skippedCount++;
+
+         const lastName = String(getField(row, ['اللقب', 'العائلة', 'lastName']) ?? '').trim();
+         const dedupKey = `${normalizeArabicSearch(fName)}|${normalizeArabicSearch(lastName)}|${regNum}|${pageNum}`;
+         if (existingKeys.has(dedupKey)) {
+            duplicateCount++;
             continue;
          }
-         
-         const ref = doc(studentsCollection);
-         batch.set(ref, {
-            firstName: String(fName).trim(),
-            lastName: row['العائلة'] || '',
+         existingKeys.add(dedupKey);
+
+         const status = mapImportStatus(getField(row, ['الحالة', 'الحالة الدراسية', 'status']));
+         const studyGrade = String(getField(row, ['الصف الدراسي', 'الصف', 'studyGrade']) ?? '').trim();
+         const section = String(getField(row, ['الشعبة', 'section']) ?? '').trim();
+         const birthDate = formatExcelDateValue(getField(row, ['تاريخ الميلاد', 'الميلاد', 'birthDate']));
+         const birthPlace = String(getField(row, ['مسقط الرأس', 'مسقط الراس', 'محل الولادة', 'birthPlace']) ?? '').trim();
+         const motherName = String(getField(row, ['اسم الأم', 'اسم الام', 'motherName']) ?? '').trim();
+         const phone = normalizeExcelPhone(getField(row, ['رقم الهاتف', 'الهاتف', 'phone']));
+         const address = String(getField(row, ['عنوان السكن', 'السكن', 'العنوان', 'address']) ?? '').trim();
+         const nearestLandmark = String(getField(row, ['أقرب نقطة دالة', 'اقرب نقطه دالة', 'نقطة دالة', 'nearestLandmark']) ?? '').trim();
+         const notes = String(getField(row, ['ملاحظات', 'الملاحظات', 'notes']) ?? '').trim();
+
+         const docDate = formatExcelDateValue(getField(row, ['تاريخ الوثيقة', 'docDate']));
+         const transferGrade = String(getField(row, ['الصف الذي انتقل فيه', 'transferGrade']) ?? '').trim();
+         const docDestination = String(getField(row, ['الجهة الصادرة إليها', 'الجهة الصادر إليها', 'docDestination']) ?? '').trim();
+         const docPurpose = String(getField(row, ['الغرض من الوثيقة', 'docPurpose']) ?? '').trim();
+         const graduationYear = String(getField(row, ['العام الدراسي للتخرج', 'graduationYear']) ?? '').trim();
+         const graduationRound = String(getField(row, ['دور التخرج', 'graduationRound']) ?? '').trim();
+         const graduationGrade = String(getField(row, ['صف / فرع التخرج', 'graduationGrade']) ?? '').trim();
+
+         const parsedCreatedAt = parseExcelDateTimestamp(getField(row, ['تاريخ التسجيل', 'تاريخ القيد', 'createdAt']));
+
+         const studentDoc: Record<string, any> = {
+            firstName: fName,
+            lastName,
             regNumber: regNum,
             pageNumber: pageNum,
-            status: 'active',
+            status,
+            notes,
             isDeleted: false,
-            createdAt: Date.now() + importedCount
-         });
+            createdAt: parsedCreatedAt ?? (Date.now() + importedCount)
+         };
+
+         if (studyGrade) studentDoc.studyGrade = studyGrade;
+         if (section) studentDoc.section = section;
+         if (birthDate) studentDoc.birthDate = birthDate;
+         if (birthPlace) studentDoc.birthPlace = birthPlace;
+         if (motherName) studentDoc.motherName = motherName;
+         if (phone) studentDoc.phone = phone;
+         if (address) studentDoc.address = address;
+         if (nearestLandmark) studentDoc.nearestLandmark = nearestLandmark;
+         if (docDate) studentDoc.docDate = docDate;
+         if (transferGrade) studentDoc.transferGrade = transferGrade;
+         if (docDestination) studentDoc.docDestination = docDestination;
+         if (docPurpose) studentDoc.docPurpose = docPurpose;
+         if (graduationYear) studentDoc.graduationYear = graduationYear;
+         if (graduationRound) studentDoc.graduationRound = graduationRound;
+         if (graduationGrade) studentDoc.graduationGrade = graduationGrade;
+
+         const ref = doc(studentsCollection);
+         batch.set(ref, studentDoc);
          importedCount++;
          batchCount++;
-         
+
          if (batchCount === 400) {
              await batch.commit();
              batch = writeBatch(db);
              batchCount = 0;
-             setImportProgress(Math.round((i / totalRows) * 100));
+             setImportProgress(Math.round(((i + 1) / totalRows) * 100));
          }
       }
-      
+
       if (batchCount > 0) {
           await batch.commit();
       }
-      
+
       setImportProgress(100);
       let msg = `تم استيراد ${importedCount} سجل بنجاح.`;
-      if (skippedCount > 0) {
-         msg += ` تم تخطي ${skippedCount} سجل لعدم احتوائها على رقم قيد أو رقم صفحة صحيح.`;
+      if (duplicateCount > 0) {
+         msg += ` تم تخطي ${duplicateCount} سجل مكرر موجود مسبقاً.`;
       }
-      setAlertConfig({ message: msg, type: 'success' });
+      if (skippedCount > 0) {
+         msg += ` تم تخطي ${skippedCount} سجل لعدم احتوائها على اسم أو رقم قيد أو صفحة.`;
+      }
+      setAlertConfig({ message: msg, type: importedCount > 0 ? 'success' : 'warning' });
     } catch (err) { 
       console.error(err);
       setAlertConfig({ message: "فشل الاستيراد: تأكد من صيغة الملف وحاول مرة أخرى.", type: 'error' }); 
+    } finally {
+      fileInput.value = '';
     }
     setImporting(false);
     setTimeout(() => setImportProgress(0), 500);
@@ -4839,20 +5189,22 @@ export default function App() {
                           <table className="w-full text-right border-collapse">
                             <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 text-[10px] font-bold uppercase">
                                  <tr>
-                                <th className="px-2 py-2 w-12 text-center">
-                                  <input 
-                                    type="checkbox" 
-                                    onChange={(e) => {
-                                      if (e.target.checked) {
-                                        setSelectedStudents(studentsByLetter[letter].map(s => s.id));
-                                      } else {
-                                        setSelectedStudents(selectedStudents.filter(id => !studentsByLetter[letter].some(s => s.id === id)));
-                                      }
-                                    }}
-                                    checked={studentsByLetter[letter].length > 0 && studentsByLetter[letter].every(s => selectedStudents.includes(s.id))}
-                                    className="rounded border-slate-300"
-                                  />
-                                </th>
+                                {isClassicSelectionMode && (
+                                  <th className="px-2 py-2 w-12 text-center">
+                                    <input 
+                                      type="checkbox" 
+                                      onChange={(e) => {
+                                        if (e.target.checked) {
+                                          setSelectedStudents(studentsByLetter[letter].map(s => s.id));
+                                        } else {
+                                          setSelectedStudents(selectedStudents.filter(id => !studentsByLetter[letter].some(s => s.id === id)));
+                                        }
+                                      }}
+                                      checked={studentsByLetter[letter].length > 0 && studentsByLetter[letter].every(s => selectedStudents.includes(s.id))}
+                                      className="rounded border-slate-300 accent-blue-600"
+                                    />
+                                  </th>
+                                )}
                                 <th className="px-4 py-2 w-12 text-center">#</th>
                                 <th className="px-4 py-2">اسم الطالب</th>
                                 {/* SWAPPED: الصفحة then رقم القيد */}
@@ -4864,27 +5216,31 @@ export default function App() {
                             <tbody className="divide-y divide-slate-100 text-xs">
                               {studentsByLetter[letter].map((s, idx) => (
                                 <tr key={s.id} className="hover:bg-blue-50/40 transition-all border-b border-slate-50 group h-10">
-                                  <td className="px-2 py-2 text-center">
-                                    <input 
-                                      type="checkbox" 
-                                      checked={selectedStudents.includes(s.id)}
-                                      onChange={(e) => {
-                                        e.stopPropagation();
-                                        if (e.target.checked) {
-                                          setSelectedStudents([...selectedStudents, s.id]);
-                                        } else {
-                                          setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                                        }
-                                      }}
-                                      className="rounded border-slate-300"
-                                      onClick={(e) => e.stopPropagation()}
-                                    />
-                                  </td>
+                                  {isClassicSelectionMode && (
+                                    <td className="px-2 py-2 text-center">
+                                      <input 
+                                        type="checkbox" 
+                                        checked={selectedStudents.includes(s.id)}
+                                        onChange={(e) => {
+                                          e.stopPropagation();
+                                          if (e.target.checked) {
+                                            setSelectedStudents([...selectedStudents, s.id]);
+                                          } else {
+                                            setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                                          }
+                                        }}
+                                        className="rounded border-slate-300 accent-blue-600"
+                                        onClick={(e) => e.stopPropagation()}
+                                      />
+                                    </td>
+                                  )}
                                   <td className="px-4 py-2 text-center text-slate-400 font-mono">{idx + 1}</td>
                                   <td className="px-4 py-2">
                                       <div 
-                                        className="flex items-center gap-2 cursor-pointer" 
-                                        onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                                        {...getClassicNameLongPressProps(s.id)}
+                                        className="flex items-center gap-2 cursor-pointer select-none" 
+                                        style={{ WebkitTouchCallout: 'none' }}
+                                        onClick={() => { if (shouldIgnoreClassicRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                                       >
                                           <div className={`w-2 h-2 rounded-full shrink-0 ${s.status === 'graduated' ? 'bg-blue-500' : s.status === 'left' ? 'bg-rose-500' : s.status === 'transferred' ? 'bg-amber-500' : 'bg-emerald-500'}`} title={s.status === 'graduated' ? 'متخرج' : s.status === 'left' ? 'تارك' : s.status === 'transferred' ? 'منقول' : 'مستمر'}></div>
                                           <span className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors">
@@ -4926,20 +5282,22 @@ export default function App() {
                       <table className="w-full text-right border-collapse">
                         <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-500 text-[10px] font-bold uppercase">
                              <tr>
-                            <th className="px-2 py-2 w-12 text-center">
-                              <input 
-                                type="checkbox" 
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setSelectedStudents(displayed.map(s => s.id));
-                                  } else {
-                                    setSelectedStudents([]);
-                                  }
-                                }}
-                                checked={selectedStudents.length === displayed.length && displayed.length > 0}
-                                className="rounded border-slate-300"
-                              />
-                            </th>
+                            {isClassicSelectionMode && (
+                              <th className="px-2 py-2 w-12 text-center">
+                                <input 
+                                  type="checkbox" 
+                                  onChange={(e) => {
+                                    if (e.target.checked) {
+                                      setSelectedStudents(displayed.map(s => s.id));
+                                    } else {
+                                      setSelectedStudents([]);
+                                    }
+                                  }}
+                                  checked={selectedStudents.length === displayed.length && displayed.length > 0}
+                                  className="rounded border-slate-300 accent-blue-600"
+                                />
+                              </th>
+                            )}
                             <th className="px-4 py-2 w-12 text-center">#</th>
                             <th className="px-4 py-2">اسم الطالب</th>
                             {/* SWAPPED: الصفحة then رقم القيد */}
@@ -4951,27 +5309,31 @@ export default function App() {
                         <tbody className="divide-y divide-slate-100 text-xs">
                           {displayed.map((s, idx) => (
                             <tr key={s.id} className="hover:bg-blue-50/40 transition-all border-b border-slate-50 group h-10">
-                              <td className="px-2 py-2 text-center">
-                                <input 
-                                  type="checkbox" 
-                                  checked={selectedStudents.includes(s.id)}
-                                  onChange={(e) => {
-                                    e.stopPropagation();
-                                    if (e.target.checked) {
-                                      setSelectedStudents([...selectedStudents, s.id]);
-                                    } else {
-                                      setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                                    }
-                                  }}
-                                  className="rounded border-slate-300"
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                              </td>
+                              {isClassicSelectionMode && (
+                                <td className="px-2 py-2 text-center">
+                                  <input 
+                                    type="checkbox" 
+                                    checked={selectedStudents.includes(s.id)}
+                                    onChange={(e) => {
+                                      e.stopPropagation();
+                                      if (e.target.checked) {
+                                        setSelectedStudents([...selectedStudents, s.id]);
+                                      } else {
+                                        setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                                      }
+                                    }}
+                                    className="rounded border-slate-300 accent-blue-600"
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
+                                </td>
+                              )}
                               <td className="px-4 py-2 text-center text-slate-400 font-mono">{idx + 1}</td>
                               <td className="px-4 py-2">
                                   <div 
-                                    className="flex items-center gap-2 cursor-pointer" 
-                                    onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                                    {...getClassicNameLongPressProps(s.id)}
+                                    className="flex items-center gap-2 cursor-pointer select-none" 
+                                    style={{ WebkitTouchCallout: 'none' }}
+                                    onClick={() => { if (shouldIgnoreClassicRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                                   >
                                       <div className={`w-2 h-2 rounded-full shrink-0 ${s.status === 'graduated' ? 'bg-blue-500' : s.status === 'left' ? 'bg-rose-500' : s.status === 'transferred' ? 'bg-amber-500' : 'bg-emerald-500'}`} title={s.status === 'graduated' ? 'متخرج' : s.status === 'left' ? 'تارك' : s.status === 'transferred' ? 'منقول' : 'مستمر'}></div>
                                       <span className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors">
@@ -5023,29 +5385,35 @@ export default function App() {
                           </div>
                           {studentsByLetter[letter].map((s, idx) => (
                             <div key={s.id} className="bg-white rounded-xl p-3 shadow-sm border border-slate-200 relative mb-2 hover:bg-slate-50 group transition-colors">
-                              <div className="absolute top-2 right-2">
-                                <input 
-                                  type="checkbox"
-                                  checked={selectedStudents.includes(s.id)}
-                                  onChange={(e) => {
-                                    if (e.target.checked) {
-                                      setSelectedStudents([...selectedStudents, s.id]);
-                                    } else {
-                                      setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                                    }
-                                  }}
-                                  className="rounded border-slate-300 ml-2"
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                              </div>
+                              {isClassicSelectionMode && (
+                                <div className="absolute top-2 right-2">
+                                  <input 
+                                    type="checkbox"
+                                    checked={selectedStudents.includes(s.id)}
+                                    onChange={(e) => {
+                                      if (e.target.checked) {
+                                        setSelectedStudents([...selectedStudents, s.id]);
+                                      } else {
+                                        setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                                      }
+                                    }}
+                                    className="rounded border-slate-300 ml-2 accent-blue-600"
+                                    onClick={(e) => e.stopPropagation()}
+                                  />
+                                </div>
+                              )}
                               <div 
                                 className="cursor-pointer"
-                                onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                                onClick={() => { if (shouldIgnoreClassicRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                               >
                                 <div className={`absolute top-0 bottom-0 left-0 w-1 ${s.status === 'graduated' ? 'bg-blue-500' : s.status === 'left' ? 'bg-rose-500' : s.status === 'transferred' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-                                <div className="flex items-start gap-2 mr-8">
+                                <div className={`flex items-start gap-2 ${isClassicSelectionMode ? 'mr-8' : ''}`}>
                                    <span className="text-slate-400 font-mono text-xs bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-100 shrink-0 mt-0.5">#{idx + 1}</span>
-                                   <h3 className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors leading-relaxed flex-1 min-w-0">
+                                   <h3
+                                     {...getClassicNameLongPressProps(s.id)}
+                                     className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors leading-relaxed flex-1 min-w-0 select-none"
+                                     style={{ WebkitTouchCallout: 'none' }}
+                                   >
                                       <span>{cleanName(s.firstName)}</span>
                                       {s.lastName && (
                                         <span className="inline-flex items-center gap-1 mr-1.5 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 whitespace-nowrap align-middle">
@@ -5056,7 +5424,7 @@ export default function App() {
                                    </h3>
                                 </div>
                                 {/* SWAPPED: صفحة {s.pageNumber} before قيد {s.regNumber} */}
-                                <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2 mr-8">
+                                <div className={`mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2 ${isClassicSelectionMode ? 'mr-8' : ''}`}>
                                     <span className="bg-[#FFA500] text-white px-2 py-0.5 rounded text-xs font-bold shadow-sm">صفحة {s.pageNumber}</span>
                                     <span className={`${currentTheme.primary} text-white px-2 py-0.5 rounded text-xs font-bold shadow-sm transition-colors`}>قيد {s.regNumber}</span>
                                     <button
@@ -5081,29 +5449,35 @@ export default function App() {
                     ) : (
                       displayed.map((s, idx) => (
                         <div key={s.id} className="bg-white rounded-xl p-3 shadow-sm border border-slate-200 relative mb-2 hover:bg-slate-50 group transition-colors">
-                          <div className="absolute top-2 right-2">
-                            <input 
-                              type="checkbox"
-                              checked={selectedStudents.includes(s.id)}
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedStudents([...selectedStudents, s.id]);
-                                } else {
-                                  setSelectedStudents(selectedStudents.filter(id => id !== s.id));
-                                }
-                              }}
-                              className="rounded border-slate-300 ml-2"
-                              onClick={(e) => e.stopPropagation()}
-                            />
-                          </div>
+                          {isClassicSelectionMode && (
+                            <div className="absolute top-2 right-2">
+                              <input 
+                                type="checkbox"
+                                checked={selectedStudents.includes(s.id)}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedStudents([...selectedStudents, s.id]);
+                                  } else {
+                                    setSelectedStudents(selectedStudents.filter(id => id !== s.id));
+                                  }
+                                }}
+                                className="rounded border-slate-300 ml-2 accent-blue-600"
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </div>
+                          )}
                           <div 
                             className="cursor-pointer"
-                            onClick={() => { setSelectedId(s.id); setView('detail'); }}
+                            onClick={() => { if (shouldIgnoreClassicRowClick()) return; setSelectedId(s.id); setView('detail'); }}
                           >
                             <div className={`absolute top-0 bottom-0 left-0 w-1 ${s.status === 'graduated' ? 'bg-blue-500' : s.status === 'left' ? 'bg-rose-500' : s.status === 'transferred' ? 'bg-amber-500' : 'bg-emerald-500'}`}></div>
-                            <div className="flex items-start gap-2 mr-8">
+                            <div className={`flex items-start gap-2 ${isClassicSelectionMode ? 'mr-8' : ''}`}>
                                <span className="text-slate-400 font-mono text-xs bg-slate-50 px-1.5 py-0.5 rounded-md border border-slate-100 shrink-0 mt-0.5">#{idx + 1}</span>
-                               <h3 className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors leading-relaxed flex-1 min-w-0">
+                               <h3
+                                 {...getClassicNameLongPressProps(s.id)}
+                                 className="font-bold text-slate-800 text-sm group-hover:text-blue-700 transition-colors leading-relaxed flex-1 min-w-0 select-none"
+                                 style={{ WebkitTouchCallout: 'none' }}
+                               >
                                   <span>{cleanName(s.firstName)}</span>
                                   {s.lastName && (
                                     <span className="inline-flex items-center gap-1 mr-1.5 px-2 py-0.5 rounded-md text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200/80 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800 whitespace-nowrap align-middle">
@@ -5114,7 +5488,7 @@ export default function App() {
                                </h3>
                             </div>
                             {/* SWAPPED: صفحة {s.pageNumber} before قيد {s.regNumber} */}
-                            <div className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2 mr-8">
+                            <div className={`mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2 ${isClassicSelectionMode ? 'mr-8' : ''}`}>
                                 <span className="bg-[#FFA500] text-white px-2 py-0.5 rounded text-xs font-bold shadow-sm">صفحة {s.pageNumber}</span>
                                 <span className={`${currentTheme.primary} text-white px-2 py-0.5 rounded text-xs font-bold shadow-sm transition-colors`}>قيد {s.regNumber}</span>
                                 <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
@@ -5229,6 +5603,14 @@ export default function App() {
                         regNumber: regNum,
                         notes: String(form.get('notes') || ''),
                         status: st,
+                        studyGrade: String(form.get('studyGrade') || '').trim(),
+                        section: String(form.get('section') || '').trim(),
+                        birthDate: toEnglishDigits(String(form.get('birthDate') || '').trim()),
+                        birthPlace: String(form.get('birthPlace') || '').trim(),
+                        motherName: String(form.get('motherName') || '').trim(),
+                        phone: normalizeExcelPhone(form.get('phone')),
+                        address: String(form.get('address') || '').trim(),
+                        nearestLandmark: String(form.get('nearestLandmark') || '').trim(),
                         docDate: st === 'transferred' ? String(form.get('docDate') || '').trim() : '',
                         docDestination: st === 'transferred' ? String(form.get('docDestination') || '').trim() : '',
                         docPurpose: purpose,
@@ -5659,6 +6041,30 @@ export default function App() {
                      </div>
                    )}
 
+                   <details
+                     className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3"
+                     open={Boolean(
+                       editFormData?.studyGrade || editFormData?.section || editFormData?.birthDate ||
+                       editFormData?.birthPlace || editFormData?.motherName || editFormData?.phone ||
+                       editFormData?.address || editFormData?.nearestLandmark
+                     )}
+                   >
+                     <summary className="cursor-pointer text-xs font-bold text-slate-700 select-none flex items-center justify-between">
+                       <span>البيانات الصفية والشخصية (اختياري)</span>
+                       <span className="text-[10px] text-slate-400">الصف، الشعبة، الهاتف، السكن...</span>
+                     </summary>
+                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-3">
+                       <input name="studyGrade" defaultValue={editFormData?.studyGrade || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="الصف الدراسي (مثال: الثاني متوسط)" />
+                       <input name="section" defaultValue={editFormData?.section || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="الشعبة (مثال: أ)" />
+                       <input name="birthDate" defaultValue={editFormData?.birthDate || ''} dir="ltr" className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs text-right" placeholder="تاريخ الميلاد (2013/06/26)" />
+                       <input name="birthPlace" defaultValue={editFormData?.birthPlace || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="مسقط الرأس" />
+                       <input name="motherName" defaultValue={editFormData?.motherName || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="اسم الأم" />
+                       <input name="phone" type="tel" dir="ltr" defaultValue={editFormData?.phone || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs text-right" placeholder="رقم الهاتف (077...)" />
+                       <input name="address" defaultValue={editFormData?.address || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="عنوان السكن" />
+                       <input name="nearestLandmark" defaultValue={editFormData?.nearestLandmark || ''} className="w-full p-2 rounded-xl bg-white border border-slate-200 outline-none font-bold text-xs" placeholder="أقرب نقطة دالة" />
+                     </div>
+                   </details>
+
                    <input name="notes" defaultValue={editFormData?.notes || ''} className={`w-full p-2.5 rounded-xl bg-slate-50 outline-none border ${currentTheme.ring} font-bold text-sm`} placeholder="ملاحظات (اختياري)" />
                    <div className="flex gap-2">
                      <button type="submit" className={`flex-1 ${currentTheme.primary} ${currentTheme.hover} text-white py-2.5 rounded-xl font-bold shadow-xl transition-colors text-sm flex items-center justify-center gap-2`}>
@@ -5890,7 +6296,7 @@ export default function App() {
                 <button onClick={() => exportToExcel(students.filter(s=>!s.isDeleted))} className="w-full py-3 bg-emerald-50 text-emerald-700 rounded-xl font-bold px-3 flex items-center gap-2 hover:bg-emerald-100 transition-transform active:scale-95 text-sm"><Download size={18}/> تصدير إلى Excel</button>
                 <label className={`w-full py-3 ${currentTheme.primary} ${currentTheme.hover} text-white rounded-xl font-bold flex items-center justify-between px-3 cursor-pointer transition-colors text-sm`}>
                     <span className="flex items-center gap-2"><Upload size={18}/> استيراد من Excel</span>
-                    <input type="file" className="hidden" accept=".xlsx" onChange={handleImport} disabled={importing} />
+                    <input type="file" className="hidden" accept=".xlsx,.xls,.csv" onChange={handleImport} disabled={importing} />
                 </label>
                 <div className="pt-3 border-t border-slate-100 mt-1">
                    <button onClick={() => setConfirmConfig({ title: "حذف جميع البيانات", message: "هل أنت متأكد من حذف جميع البيانات نهائياً؟ لا يمكن التراجع عن هذا الإجراء.", onConfirm: executeDeleteAll, isDestructive: true })} className="w-full py-3 bg-red-50 text-red-600 rounded-xl font-bold px-3 flex items-center gap-2 hover:bg-red-100 transition-transform active:scale-95 text-sm"><Trash2 size={18}/> حذف جميع البيانات</button>
@@ -6925,6 +7331,64 @@ export default function App() {
                           </div>
                         )}
 
+                        {/* البيانات الصفية والشخصية */}
+                        {(s.studyGrade || s.section || s.birthDate || s.birthPlace || s.motherName || s.phone || s.address || s.nearestLandmark) && (
+                          <div className="pt-3.5 border-t border-slate-200">
+                            <div className="bg-teal-50/70 border border-teal-200 rounded-2xl p-3.5 space-y-3">
+                              <div className="text-xs font-bold text-teal-900 flex items-center gap-1.5 border-b border-teal-200 pb-2 leading-relaxed">
+                                <Users size={15} className="text-teal-600 shrink-0" />
+                                <span>البيانات الصفية والشخصية</span>
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs leading-relaxed">
+                                {(s.studyGrade || s.section) && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">الصف والشعبة:</span>
+                                    <span className="font-bold text-slate-800 block leading-relaxed">
+                                      {[s.studyGrade, s.section ? `شعبة (${s.section})` : ''].filter(Boolean).join(' — ')}
+                                    </span>
+                                  </div>
+                                )}
+                                {s.birthDate && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">تاريخ الميلاد:</span>
+                                    <span className="font-bold text-slate-800 font-mono block leading-relaxed">{s.birthDate}</span>
+                                  </div>
+                                )}
+                                {s.birthPlace && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">مسقط الرأس:</span>
+                                    <span className="font-bold text-slate-800 block leading-relaxed">{s.birthPlace}</span>
+                                  </div>
+                                )}
+                                {s.motherName && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">اسم الأم:</span>
+                                    <span className="font-bold text-slate-800 block leading-relaxed">{s.motherName}</span>
+                                  </div>
+                                )}
+                                {s.phone && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">رقم الهاتف:</span>
+                                    <span className="font-bold text-slate-800 font-mono block leading-relaxed" dir="ltr">{s.phone}</span>
+                                  </div>
+                                )}
+                                {s.address && (
+                                  <div className="bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">عنوان السكن:</span>
+                                    <span className="font-bold text-slate-800 block leading-relaxed">{s.address}</span>
+                                  </div>
+                                )}
+                                {s.nearestLandmark && (
+                                  <div className="sm:col-span-2 bg-white/80 dark:bg-slate-900/60 rounded-xl p-2.5 border border-teal-200/70 space-y-1">
+                                    <span className="text-[11px] font-bold text-teal-800 block leading-relaxed">أقرب نقطة دالة:</span>
+                                    <span className="font-bold text-slate-800 block leading-relaxed">{s.nearestLandmark}</span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
                         {s.notes && (
                             <div className="pt-3.5 border-t border-slate-200 space-y-1">
                                 <div className="text-[11px] font-bold text-slate-400 leading-relaxed">ملاحظات</div>
@@ -6973,6 +7437,14 @@ export default function App() {
                               graduationYear: s.graduationYear || '',
                               graduationRound: s.graduationRound || 'الدور الأول',
                               graduationGrade: s.graduationGrade || 'السادس العلمي',
+                              studyGrade: s.studyGrade || '',
+                              section: s.section || '',
+                              birthDate: s.birthDate || '',
+                              birthPlace: s.birthPlace || '',
+                              motherName: s.motherName || '',
+                              phone: s.phone || '',
+                              address: s.address || '',
+                              nearestLandmark: s.nearestLandmark || '',
                               notes: s.notes || '',
                               createdAt: formatDateForInput(s.createdAt)
                             });
